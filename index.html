@@ -304,6 +304,12 @@ a.id:hover,.lnk:hover{text-decoration:underline}
 .field em{font-style:normal;font-weight:400;color:var(--ink-3)}
 .field input{height:38px;padding:0 10px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surface);outline:0}
 .field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-line)}
+.field textarea{min-height:92px;max-height:240px;padding:9px 10px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surface);outline:0;font:inherit;color:inherit;line-height:1.5;resize:vertical}
+.field textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-line)}
+.field-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.field-head > span{font-size:12px;font-weight:600;color:var(--ink-2)}
+.field-head .link-btn{height:22px;font-size:12px}
+.field-hint{font-size:11.5px;color:var(--ink-3)}
 .field-err{color:var(--red);font-size:12.5px;font-weight:500}
 .dlg-actions{display:flex;justify-content:flex-end;gap:8px}
 /* Visor de formatos */
@@ -336,6 +342,7 @@ a.id:hover,.lnk:hover{text-decoration:underline}
 .cola-it{flex:1;min-width:0}
 .cola-it > div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cola-it .muted{font-size:12px}
+.cola-it > div.cola-obs{margin-top:3px;padding:5px 8px;border-left:2px solid var(--accent-line);background:var(--sunken);border-radius:0 6px 6px 0;font-size:12px;color:var(--ink-2);white-space:pre-line;overflow:visible;text-overflow:clip}
 .danger-t{color:var(--red)}
 
 /* ── Toasts ─────────────────────────────────────────────── */
@@ -572,9 +579,14 @@ a.id:hover,.lnk:hover{text-decoration:underline}
     <label class="field"><span>Link del reporte</span>
       <input type="text" id="ev-link" placeholder="https://" autocomplete="off" spellcheck="false">
     </label>
-    <label class="field"><span>Observación <em>opcional</em></span>
-      <input type="text" id="ev-obs" autocomplete="off">
-    </label>
+    <div class="field">
+      <div class="field-head">
+        <span>Observaciones <em>opcional</em></span>
+        <button type="button" class="link-btn" data-act="obs-vinetas" title="Pone o quita viñetas a cada línea">• Viñetas</button>
+      </div>
+      <textarea id="ev-obs" rows="4" autocomplete="off" aria-label="Observaciones" placeholder="Una observación por línea"></textarea>
+      <span class="field-hint">Enter = nueva línea · Ctrl + Enter = guardar</span>
+    </div>
     <p class="field-err" id="ev-err" hidden></p>
     <div class="dlg-actions">
       <button type="button" class="btn ghost" data-act="cerrar-dlg">Cancelar</button>
@@ -1226,6 +1238,37 @@ function pintarFormatos(json) {
 /* Registrar envío (antes: inputs dentro de cada fila) */
 let envioFila = null;
 
+/* Observaciones multilínea: una por línea, sin líneas vacías ni espacios sobrantes */
+const VINETA = "• ";
+const RE_VINETA = /^\s*(?:[•\-\*·]\s*)/;
+function limpiarObs(s) {
+  return String(s || "").replace(/\r\n?/g, "\n").split("\n")
+    .map(l => l.trim()).filter(Boolean).join("\n");
+}
+// Si todas las líneas ya tienen viñeta, se quitan; si no, se ponen a todas.
+function alternarVinetas() {
+  const ta = $("ev-obs");
+  const lineas = limpiarObs(ta.value).split("\n").filter(Boolean);
+  if (!lineas.length) { ta.value = VINETA; ta.focus(); return; }
+  const todas = lineas.every(l => RE_VINETA.test(l));
+  ta.value = lineas.map(l => todas ? l.replace(RE_VINETA, "") : VINETA + l.replace(RE_VINETA, "")).join("\n");
+  ta.focus();
+}
+// Enter en una línea con viñeta → la siguiente también empieza con viñeta
+function onEnterObs(e) {
+  const ta = e.target;
+  const ini = ta.value.lastIndexOf("\n", ta.selectionStart - 1) + 1;
+  const linea = ta.value.slice(ini, ta.selectionStart);
+  if (!RE_VINETA.test(linea)) return;
+  e.preventDefault();
+  if (linea.replace(RE_VINETA, "").trim() === "") {
+    // Viñeta vacía + Enter: se quita la viñeta (igual que en Word)
+    ta.setRangeText("", ini, ta.selectionStart, "end");
+  } else {
+    ta.setRangeText("\n" + VINETA, ta.selectionStart, ta.selectionEnd, "end");
+  }
+}
+
 function abrirRegistro(idPlan) {
   const r = (TABS.reporting.data || []).find(x => String(x.idPlan) === idPlan);
   if (!r) return;
@@ -1248,7 +1291,7 @@ async function guardarRegistro(e) {
   e.preventDefault();
   const r = envioFila;
   if (!r) return;
-  const link = $("ev-link").value.trim(), obs = $("ev-obs").value.trim();
+  const link = $("ev-link").value.trim(), obs = limpiarObs($("ev-obs").value);
   const errEl = $("ev-err"), btn = $("ev-guardar");
   if (!link) {
     errEl.textContent = "Pega el link del reporte antes de guardar.";
@@ -1354,7 +1397,8 @@ function pintarPanelCola() {
         <li>
           <div class="cola-it">
             <div><strong>${esc(txt(it.marca))}</strong> ${esc(txt(it.campana))}</div>
-            <div class="muted" title="${esc(txt(it.obs))}">${esc(txt(it.mes))}${it.obs ? `, nota: ${esc(txt(it.obs))}` : ""}</div>
+            <div class="muted">${esc(txt(it.mes))}</div>
+            ${it.obs ? `<div class="cola-obs">${esc(txt(it.obs))}</div>` : ""}
           </div>
           ${it.link ? `<a class="icon-btn sm" href="${esc(it.link)}" target="_blank" rel="noopener" title="Abrir reporte">${icon("ext", "ic sm")}</a>` : ""}
           <button type="button" class="btn sm ghost danger-t" data-act="quitar-cola" data-id="${esc(String(it.idPlan))}">Quitar</button>
@@ -2063,6 +2107,7 @@ document.addEventListener("click", e => {
     case "cerrar-err": ocultarError(); break;
     case "cerrar-dlg": t.closest("dialog")?.close(); break;
     case "registrar": abrirRegistro(t.dataset.id); break;
+    case "obs-vinetas": alternarVinetas(); break;
     case "ver-cola": pintarPanelCola(); $("dlg-cola").showModal(); break;
     case "enviar-cola": enviarCola(); break;
     case "quitar-cola": quitarDeCola(t.dataset.id, t); break;
@@ -2109,6 +2154,11 @@ document.addEventListener("change", e => {
 });
 
 document.addEventListener("keydown", e => {
+  if (e.target.id === "ev-obs" && e.key === "Enter" && !e.isComposing) {
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); $("form-envio").requestSubmit(); return; }
+    if (!e.shiftKey) onEnterObs(e);
+    return;
+  }
   if (POP.btn) {
     if (e.key === "Escape") { const b = POP.btn; cerrarPop(); b.focus(); e.preventDefault(); return; }
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && e.target.closest("#pop")) {
