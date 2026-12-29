@@ -1102,7 +1102,7 @@ function indexarR(rows) {
 /* Solo año en curso: oculta filas cuya semana tentativa cae en un año posterior.
    El año sale de "mes/año"; si la semana es menor a la semana de inicio del mes
    (ej. campaña de diciembre con semana 1), se asume que es del año siguiente. */
-const SOLO_ANIO_EN_CURSO = true;
+const SOLO_ANIO_EN_CURSO = false; // apagado: se muestran también las semanas del año siguiente
 const MESES_ = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 function anioSem(r) {
   const y4 = String(r._sem || "").match(/\b(20\d{2})\b/);
